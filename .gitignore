@@ -1,0 +1,16 @@
+# 本地构建工具链（JDK / Android SDK / Gradle，约 1.5G）
+.toolchain/
+
+# 工作记忆与会话数据
+.workbuddy/
+
+# Gradle / Android 构建中间产物
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+
+# 系统文件
+.DS_Store
+Thumbs.db

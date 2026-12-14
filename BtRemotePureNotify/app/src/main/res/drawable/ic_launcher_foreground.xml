@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 左侧：安卓机（发出遥控信号）。必须在每个 path 上单独写描边属性 -->
+    <path android:pathData="M26,40h16a3,3 0 0 1 3,3v24a3,3 0 0 1 -3,3h-16a3,3 0 0 1 -3,-3v-24a3,3 0 0 1 3,-3z"
+        android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3" />
+    <path android:pathData="M32,43.5h4"
+        android:strokeColor="#FFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <path android:pathData="M30,66h8"
+        android:strokeColor="#FFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round" />
+
+    <!-- 中间：两条向右扩散的信号波 -->
+    <path android:pathData="M46.5,49q3.5,5 0,10"
+        android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineCap="round" />
+    <path android:pathData="M50.5,45q5.5,9 0,18"
+        android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineCap="round" />
+
+    <!-- 右侧：iPhone（被遥控主体，放大突出） -->
+    <path android:pathData="M62,24h16a6,6 0 0 1 6,6v46a6,6 0 0 1 -6,6h-16a6,6 0 0 1 -6,-6v-46a6,6 0 0 1 6,-6z"
+        android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3.2" />
+    <!-- 灵动岛 -->
+    <path android:pathData="M66,29h8"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineCap="round" />
+    <!-- 底部指示条 -->
+    <path android:pathData="M68,78h4"
+        android:strokeColor="#FFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <!-- 屏幕内音符：符头 + 符干 + 旗 -->
+    <path android:pathData="M63.6,59a3.4,2.6 0 1,0 6.8,0a3.4,2.6 0 1,0 -6.8,0z"
+        android:fillColor="#FFFFFF" />
+    <path android:pathData="M70.4,59v-14"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineCap="round" />
+    <path android:pathData="M70.4,45q5,2 4,6"
+        android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineCap="round" />
+</vector>
