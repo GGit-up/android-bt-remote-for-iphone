@@ -94,7 +94,8 @@
 | v1.1 | 12-16 | 进度条支持拖动跳转（AMS Skip 命令分步逼近，近似定位） | [bt-remote-v1.1-seek.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.1/bt-remote-v1.1-seek.apk) |
 | v1.2 | 12-16 | 进度条加小长方形滑块、扩大触控区；修复跳转来回震荡 | [bt-remote-v1.2-slider.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.2/bt-remote-v1.2-slider.apk) |
 | v1.3 | 12-16 | 尝试修复轨道消失（XML layer-list，在 SeekBar 上仍未奏效）；补充本更新日志 | [bt-remote-v1.3-trackfix.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.3/bt-remote-v1.3-trackfix.apk) |
-| v1.4 | 12-16 | 进度条改为双层结构：底层标准 ProgressBar 画可见轨道，上层透明 SeekBar 负责滑块与拖动 | [bt-remote-v1.4-trackfix2.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.4/bt-remote-v1.4-trackfix2.apk) |
+| v1.4 | 12-16 | 尝试双层结构（ProgressBar 画轨道 + 透明 SeekBar 交互），滑块与进度末端错位 | [bt-remote-v1.4-trackfix2.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.4/bt-remote-v1.4-trackfix2.apk) |
+| v1.5 | 12-16 | 新增自绘 SeekTrackView：轨道/进度/滑块同一坐标系，滑块中心==进度末端==手指落点，彻底对齐 | [bt-remote-v1.5-aligned.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.5/bt-remote-v1.5-aligned.apk) |
 
 > v1.0 之前的迭代版本（双通道版、封面版、进度状态版、纯通知验证版、紫色图标版等 APK）保留在工作区目录中作为开发记录，不对外分发。
 
