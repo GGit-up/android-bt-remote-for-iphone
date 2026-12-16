@@ -24,6 +24,7 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -31,6 +32,7 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -79,7 +81,8 @@ public class MainActivity extends Activity implements HidController.Listener, Am
     private ImageView coverImage;
     private ColorDrawable coverPlaceholder;
     private TextView playStateIcon;
-    private SeekBar progressBar;
+    private ProgressBar trackBar;   // 底层：系统标准进度条，负责画可见轨道
+    private SeekBar progressBar;    // 上层：透明轨道，只负责滑块和拖动交互
     private TextView elapsedText;
     private TextView durationText;
     private boolean seekingByUser = false;   // 用户正在拖动，暂停自动刷新以免打架
@@ -109,8 +112,9 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         if (durationSec > 0 && e > durationSec) e = durationSec;
         // 用户正在拖动时，进度条位置交给手指，自动刷新只更新左侧时间（拖动回调里也会更新）
         if (!seekingByUser) {
-            if (durationSec > 0) progressBar.setProgress((int) (e / durationSec * 1000));
-            else progressBar.setProgress(0);
+            int prog = durationSec > 0 ? (int) (e / durationSec * 1000) : 0;
+            progressBar.setProgress(prog);
+            if (trackBar != null) trackBar.setProgress(prog);   // 底轨同步
             elapsedText.setText(fmtTime(e));
         }
         durationText.setText(durationSec > 0 ? fmtTime(durationSec) : "--:--");
@@ -282,18 +286,31 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         playerBox.addView(statusRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // 两层叠加：底层标准 ProgressBar 画可见轨道，上层透明 SeekBar 只负责滑块和拖动。
+        // 这样轨道用系统已验证能显示的 ProgressBar 绘制，不再受 SeekBar 自定义 drawable 不渲染的影响。
+        FrameLayout seekFrame = new FrameLayout(this);
+
+        trackBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        trackBar.setMax(1000);
+        trackBar.setProgress(0);
+        FrameLayout.LayoutParams tbl = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(10));
+        tbl.gravity = Gravity.CENTER_VERTICAL;
+        trackBar.setLayoutParams(tbl);
+        seekFrame.addView(trackBar);
+
         progressBar = new SeekBar(this);
         progressBar.setMax(1000);
         progressBar.setProgress(0);
-        // 轨道用 XML layer-list（标准写法，保证灰色底轨+绿色进度一定能画出）
-        progressBar.setProgressDrawable(getDrawable(R.drawable.seek_track));
+        // 关键：SeekBar 轨道设为全透明，只保留滑块；可见轨道由底层 trackBar 负责
+        progressBar.setProgressDrawable(new ColorDrawable(0x00000000));
         progressBar.setThumb(buildSeekThumb());
-        progressBar.setThumbOffset(dp(4));   // 滑块两端不越界
+        progressBar.setThumbOffset(dp(4));
         progressBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar sb, int value, boolean fromUser) {
+                if (trackBar != null) trackBar.setProgress(value);   // 拖动时底轨同步
                 if (!fromUser || durationSec <= 0) return;
-                // 拖动时实时预览目标时间
                 elapsedText.setText(fmtTime(value / 1000.0 * durationSec));
             }
 
@@ -314,7 +331,6 @@ public class MainActivity extends Activity implements HidController.Listener, Am
                     return;
                 }
                 double target = sb.getProgress() / 1000.0 * durationSec;
-                // 当前播放位置：用本地计时推算，作为第一步决策依据
                 double now = elapsedBase;
                 if (playingState == 1 && elapsedRecvAt > 0) {
                     now = elapsedBase + (System.currentTimeMillis() - elapsedRecvAt) / 1000.0 * playbackRate;
@@ -323,11 +339,15 @@ public class MainActivity extends Activity implements HidController.Listener, Am
                 ams.seekTo(target, now);
             }
         });
+        progressBar.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(26)));
+        seekFrame.addView(progressBar);
+
         LinearLayout.LayoutParams pbp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(26));
         pbp.topMargin = dp(6);
-        progressBar.setLayoutParams(pbp);
-        playerBox.addView(progressBar);
+        seekFrame.setLayoutParams(pbp);
+        playerBox.addView(seekFrame);
         root.addView(playerBox);
         LinearLayout.LayoutParams pbBox = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
