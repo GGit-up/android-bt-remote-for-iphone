@@ -35,6 +35,7 @@ public class AmsController {
         void onPlayback(int state, double rate, double elapsed, long receivedAtMs);
         void onDuration(double seconds);
         void onDevicesFound(List<BluetoothDevice> devices);
+        void onSeekResult(String message);
     }
 
     private static final String TAG = "AmsCtl";
@@ -72,6 +73,126 @@ public class AmsController {
         stopScan();
         status("扫描完成，共发现 " + found.size() + " 个设备");
     };
+
+    // ============ 拖动进度条：用 AMS Remote Command 跳转 ============
+    // iOS 的 SkipForward/SkipBackward 由媒体源决定步长（Apple Music 常为 15 秒），
+    // 协议没有"跳到指定秒"的命令，所以采用迭代逼近：发一次跳转 → 读回 elapsed → 再决定。
+    private double seekTarget = -1;      // 目标秒数；<0 表示没有进行中的 seek
+    private int seekStep = 0;            // 已发命令次数，防止死循环
+    private static final int SEEK_MAX_STEPS = 30;
+    private long seekLastElapsedAt = 0;  // 最近一次读回 elapsed 的时间
+    private boolean seekStepPending = false; // 已排定下一步，避免重复 post
+
+    // 看门狗：命令发出后若 iOS 没主动推回进度，超时就主动读一次来校准，避免卡住
+    private final Runnable seekWatchdog = this::seekWatchdogTick;
+
+    private void seekWatchdogTick() {
+        if (seekTarget < 0) return;
+        if (System.currentTimeMillis() - seekLastElapsedAt > 1500) {
+            refreshNow();                       // 主动读 PlaybackInfo
+            seekLastElapsedAt = System.currentTimeMillis();
+        }
+        main.postDelayed(seekWatchdog, 1500);
+    }
+
+    public boolean isSeeking() { return seekTarget >= 0; }
+
+    /**
+     * 跳到指定秒数。currentElapsed 由界面按本地计时算出，作为第一次决策依据。
+     */
+    public void seekTo(double targetSec, double currentElapsed) {
+        if (gatt == null || rcChar == null || !isConnected()) {
+            seekNotify("请先连接读歌名");
+            return;
+        }
+        if (targetSec < 0) targetSec = 0;
+        seekTarget = targetSec;
+        seekStep = 0;
+        seekStepPending = false;
+        seekLastElapsedAt = System.currentTimeMillis();
+        double diff = targetSec - currentElapsed;
+        if (Math.abs(diff) < 8) {   // 已经很接近，无需动
+            finishSeek("已在该位置附近");
+            return;
+        }
+        seekNotify("正在跳转…");
+        main.removeCallbacks(seekWatchdog);
+        main.postDelayed(seekWatchdog, 1600);
+        pushSeekStep(diff);
+    }
+
+    private void pushSeekStep(double diff) {
+        if (seekTarget < 0) return;
+        if (Math.abs(diff) < 6 || seekStep >= SEEK_MAX_STEPS) {
+            finishSeek(seekStep >= SEEK_MAX_STEPS ? "已尽量靠近目标位置" : "跳转完成");
+            return;
+        }
+        // AMS RemoteCommandID: SkipForward = 9, SkipBackward = 10
+        int cmd = diff > 0 ? 9 : 10;
+        try {
+            boolean ok = writeRemoteCommand(cmd);
+            if (ok) {
+                seekStep++;
+            } else {
+                // writeCharacteristic 返回 false 常因上一条 GATT 操作未结束，稍后重试本步，不算失败
+                if (seekStep < SEEK_MAX_STEPS) {
+                    main.postDelayed(() -> pushSeekStep(diff), 250);
+                    return;
+                }
+                finishSeek("跳转命令发送失败");
+            }
+        } catch (Exception e) {
+            finishSeek("跳转失败：" + e.getMessage());
+        }
+    }
+
+    /** 写入 AMS Remote Command 特征（命令 ID 单字节） */
+    private boolean writeRemoteCommand(int commandId) {
+        if (gatt == null || rcChar == null) return false;
+        try {
+            rcChar.setValue(new byte[]{(byte) commandId});
+            return gatt.writeCharacteristic(rcChar);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * 收到 PlaybackInfo 时由 applyPlaybackInfo 调用：若正在 seek，用真实 elapsed 校准并决定下一步。
+     */
+    private void onSeekPlaybackInfo(double elapsed) {
+        if (seekTarget < 0) return;
+        seekLastElapsedAt = System.currentTimeMillis();
+        double diff = seekTarget - elapsed;
+        // AMS 的 Skip 步长通常 15 秒，误差 <6 秒视为到位
+        if (Math.abs(diff) < 6) {
+            finishSeek("跳转完成");
+            return;
+        }
+        // 稍等让 iOS 处理完上一条命令再发下一条，避免连发被合并/丢弃
+        if (seekStepPending) return;
+        seekStepPending = true;
+        final double d = diff;
+        main.postDelayed(() -> {
+            seekStepPending = false;
+            pushSeekStep(d);
+        }, 320);
+    }
+
+    private void finishSeek(String msg) {
+        seekTarget = -1;
+        seekStep = 0;
+        seekStepPending = false;
+        main.removeCallbacks(seekWatchdog);
+        seekNotify(msg);
+        // 跳完后主动读一次真实进度，校准界面显示
+        main.postDelayed(() -> refreshNow(), 200);
+    }
+
+    private void seekNotify(String msg) {
+        final String m = msg;
+        main.post(() -> { if (listener != null) listener.onSeekResult(m); });
+    }
 
     // 手动刷新按钮专用：一次性主动读取全部曲目信息。
     // 仅由用户点 ↻ 触发，没有任何定时器/切歌自动调用，不影响"iOS 是否主动推时长"的验证。
@@ -425,6 +546,7 @@ public class AmsController {
         try { if (parts.length >= 2) rate = Double.parseDouble(parts[1].trim()); } catch (Exception ignored) {}
         try { if (parts.length >= 3) elapsed = Double.parseDouble(parts[2].trim()); } catch (Exception ignored) {}
         if (listener != null) listener.onPlayback(state, rate, elapsed, System.currentTimeMillis());
+        onSeekPlaybackInfo(elapsed);
     }
 
     private String curArtist = "", curAlbum = "", curTitle = "";
@@ -465,6 +587,10 @@ public class AmsController {
 
     public void disconnect() {
         stopScan();
+        seekTarget = -1;
+        seekStep = 0;
+        seekStepPending = false;
+        main.removeCallbacks(seekWatchdog);
         pendingDevice = null;
         connRetry = 0;
         discRetry = 0;

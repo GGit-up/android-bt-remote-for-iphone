@@ -29,7 +29,7 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.ProgressBar;
+import android.widget.SeekBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -77,9 +77,10 @@ public class MainActivity extends Activity implements HidController.Listener, Am
     private ImageView coverImage;
     private ColorDrawable coverPlaceholder;
     private TextView playStateIcon;
-    private ProgressBar progressBar;
+    private SeekBar progressBar;
     private TextView elapsedText;
     private TextView durationText;
+    private boolean seekingByUser = false;   // 用户正在拖动，暂停自动刷新以免打架
 
     // 播放进度：AMS PlaybackInfo = 状态,速率,已播放秒数；Duration = 总时长秒数
     private int playingState = 0;
@@ -104,12 +105,12 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         }
         if (e < 0) e = 0;
         if (durationSec > 0 && e > durationSec) e = durationSec;
-        if (durationSec > 0) {
-            progressBar.setProgress((int) (e / durationSec * 1000));
-        } else {
-            progressBar.setProgress(0);
+        // 用户正在拖动时，进度条位置交给手指，自动刷新只更新左侧时间（拖动回调里也会更新）
+        if (!seekingByUser) {
+            if (durationSec > 0) progressBar.setProgress((int) (e / durationSec * 1000));
+            else progressBar.setProgress(0);
+            elapsedText.setText(fmtTime(e));
         }
-        elapsedText.setText(fmtTime(e));
         durationText.setText(durationSec > 0 ? fmtTime(durationSec) : "--:--");
     }
 
@@ -279,9 +280,44 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         playerBox.addView(statusRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar = new SeekBar(this);
         progressBar.setMax(1000);
         progressBar.setProgress(0);
+        progressBar.setThumb(null);   // 去掉小圆点，保持和原来进度条一样纤细的外观
+        progressBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int value, boolean fromUser) {
+                if (!fromUser || durationSec <= 0) return;
+                // 拖动时实时预览目标时间
+                elapsedText.setText(fmtTime(value / 1000.0 * durationSec));
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+                seekingByUser = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+                seekingByUser = false;
+                if (durationSec <= 0 || ams == null || !ams.isConnected()) {
+                    hintText.setText("请先连接读歌名再拖动进度");
+                    hintText.setTextColor(0xFFEF5350);
+                    main.removeCallbacks(hintReset);
+                    main.postDelayed(hintReset, 2500);
+                    refreshProgress();
+                    return;
+                }
+                double target = sb.getProgress() / 1000.0 * durationSec;
+                // 当前播放位置：用本地计时推算，作为第一步决策依据
+                double now = elapsedBase;
+                if (playingState == 1 && elapsedRecvAt > 0) {
+                    now = elapsedBase + (System.currentTimeMillis() - elapsedRecvAt) / 1000.0 * playbackRate;
+                }
+                if (now < 0) now = 0;
+                ams.seekTo(target, now);
+            }
+        });
         LinearLayout.LayoutParams pbp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(14));
         pbp.topMargin = dp(10);
@@ -528,6 +564,17 @@ public class MainActivity extends Activity implements HidController.Listener, Am
             String s = status == null ? "" : status;
             if (s.length() > 18) s = s.substring(0, 18) + "…";
             amsConnect.setText(s.isEmpty() ? "读歌名 · 连接 iPhone" : s);
+        });
+    }
+
+    @Override
+    public void onSeekResult(String message) {
+        main.post(() -> {
+            String m = message == null ? "" : message;
+            hintText.setText("进度跳转：" + m);
+            hintText.setTextColor(0xFF66BB6A);
+            hintText.removeCallbacks(hintReset);
+            hintText.postDelayed(hintReset, 3000);
         });
     }
 
