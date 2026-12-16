@@ -80,6 +80,10 @@ public class AmsController {
     private double seekTarget = -1;      // 目标秒数；<0 表示没有进行中的 seek
     private int seekStep = 0;            // 已发命令次数，防止死循环
     private static final int SEEK_MAX_STEPS = 30;
+    // iOS Skip 步长由媒体源决定（Apple Music 约 15 秒），停止阈值须≈半步长，
+    // 否则误差落在"半步长~步长"之间会跳过头又跳回来，来回震荡停不下来。
+    private static final double SEEK_TOLERANCE = 8.0;
+    private double seekPrevAbsDiff = -1; // 上一步误差绝对值，用于检测震荡
     private long seekLastElapsedAt = 0;  // 最近一次读回 elapsed 的时间
     private boolean seekStepPending = false; // 已排定下一步，避免重复 post
 
@@ -109,9 +113,10 @@ public class AmsController {
         seekTarget = targetSec;
         seekStep = 0;
         seekStepPending = false;
+        seekPrevAbsDiff = -1;
         seekLastElapsedAt = System.currentTimeMillis();
         double diff = targetSec - currentElapsed;
-        if (Math.abs(diff) < 8) {   // 已经很接近，无需动
+        if (Math.abs(diff) < SEEK_TOLERANCE) {   // 已经很接近，无需动
             finishSeek("已在该位置附近");
             return;
         }
@@ -123,10 +128,17 @@ public class AmsController {
 
     private void pushSeekStep(double diff) {
         if (seekTarget < 0) return;
-        if (Math.abs(diff) < 6 || seekStep >= SEEK_MAX_STEPS) {
+        double absDiff = Math.abs(diff);
+        // 误差比上一步更大 → 说明步长大于预期、在来回震荡，立即收手
+        if (seekPrevAbsDiff >= 0 && absDiff >= seekPrevAbsDiff) {
+            finishSeek("已靠近目标位置（受步长限制）");
+            return;
+        }
+        if (absDiff < SEEK_TOLERANCE || seekStep >= SEEK_MAX_STEPS) {
             finishSeek(seekStep >= SEEK_MAX_STEPS ? "已尽量靠近目标位置" : "跳转完成");
             return;
         }
+        seekPrevAbsDiff = absDiff;
         // AMS RemoteCommandID: SkipForward = 9, SkipBackward = 10
         int cmd = diff > 0 ? 9 : 10;
         try {
@@ -164,8 +176,8 @@ public class AmsController {
         if (seekTarget < 0) return;
         seekLastElapsedAt = System.currentTimeMillis();
         double diff = seekTarget - elapsed;
-        // AMS 的 Skip 步长通常 15 秒，误差 <6 秒视为到位
-        if (Math.abs(diff) < 6) {
+        // 误差已进入半步长范围就收手，避免多跳一次反而过冲
+        if (Math.abs(diff) < SEEK_TOLERANCE) {
             finishSeek("跳转完成");
             return;
         }
