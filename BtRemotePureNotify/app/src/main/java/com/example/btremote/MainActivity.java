@@ -13,8 +13,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,7 +22,6 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.FrameLayout;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -32,8 +29,6 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.ProgressBar;
-import android.widget.SeekBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -81,8 +76,7 @@ public class MainActivity extends Activity implements HidController.Listener, Am
     private ImageView coverImage;
     private ColorDrawable coverPlaceholder;
     private TextView playStateIcon;
-    private ProgressBar trackBar;   // 底层：系统标准进度条，负责画可见轨道
-    private SeekBar progressBar;    // 上层：透明轨道，只负责滑块和拖动交互
+    private SeekTrackView progressBar;   // 自绘进度条：轨道/进度/滑块同一坐标系，绝对对齐
     private TextView elapsedText;
     private TextView durationText;
     private boolean seekingByUser = false;   // 用户正在拖动，暂停自动刷新以免打架
@@ -114,7 +108,6 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         if (!seekingByUser) {
             int prog = durationSec > 0 ? (int) (e / durationSec * 1000) : 0;
             progressBar.setProgress(prog);
-            if (trackBar != null) trackBar.setProgress(prog);   // 底轨同步
             elapsedText.setText(fmtTime(e));
         }
         durationText.setText(durationSec > 0 ? fmtTime(durationSec) : "--:--");
@@ -286,41 +279,24 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         playerBox.addView(statusRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 两层叠加：底层标准 ProgressBar 画可见轨道，上层透明 SeekBar 只负责滑块和拖动。
-        // 这样轨道用系统已验证能显示的 ProgressBar 绘制，不再受 SeekBar 自定义 drawable 不渲染的影响。
-        FrameLayout seekFrame = new FrameLayout(this);
-
-        trackBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        trackBar.setMax(1000);
-        trackBar.setProgress(0);
-        FrameLayout.LayoutParams tbl = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(10));
-        tbl.gravity = Gravity.CENTER_VERTICAL;
-        trackBar.setLayoutParams(tbl);
-        seekFrame.addView(trackBar);
-
-        progressBar = new SeekBar(this);
+        // 自绘进度条：轨道 / 绿色进度 / 小滑块用同一套坐标，滑块中心始终等于进度末端
+        progressBar = new SeekTrackView(this);
         progressBar.setMax(1000);
         progressBar.setProgress(0);
-        // 关键：SeekBar 轨道设为全透明，只保留滑块；可见轨道由底层 trackBar 负责
-        progressBar.setProgressDrawable(new ColorDrawable(0x00000000));
-        progressBar.setThumb(buildSeekThumb());
-        progressBar.setThumbOffset(dp(4));
-        progressBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        progressBar.setListener(new SeekTrackView.Listener() {
             @Override
-            public void onProgressChanged(SeekBar sb, int value, boolean fromUser) {
-                if (trackBar != null) trackBar.setProgress(value);   // 拖动时底轨同步
+            public void onProgressChanged(int value, boolean fromUser) {
                 if (!fromUser || durationSec <= 0) return;
                 elapsedText.setText(fmtTime(value / 1000.0 * durationSec));
             }
 
             @Override
-            public void onStartTrackingTouch(SeekBar sb) {
+            public void onStartTrackingTouch() {
                 seekingByUser = true;
             }
 
             @Override
-            public void onStopTrackingTouch(SeekBar sb) {
+            public void onStopTrackingTouch(int value) {
                 seekingByUser = false;
                 if (durationSec <= 0 || ams == null || !ams.isConnected()) {
                     hintText.setText("请先连接读歌名再拖动进度");
@@ -330,7 +306,7 @@ public class MainActivity extends Activity implements HidController.Listener, Am
                     refreshProgress();
                     return;
                 }
-                double target = sb.getProgress() / 1000.0 * durationSec;
+                double target = value / 1000.0 * durationSec;
                 double now = elapsedBase;
                 if (playingState == 1 && elapsedRecvAt > 0) {
                     now = elapsedBase + (System.currentTimeMillis() - elapsedRecvAt) / 1000.0 * playbackRate;
@@ -339,15 +315,11 @@ public class MainActivity extends Activity implements HidController.Listener, Am
                 ams.seekTo(target, now);
             }
         });
-        progressBar.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(26)));
-        seekFrame.addView(progressBar);
-
         LinearLayout.LayoutParams pbp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(26));
         pbp.topMargin = dp(6);
-        seekFrame.setLayoutParams(pbp);
-        playerBox.addView(seekFrame);
+        progressBar.setLayoutParams(pbp);
+        playerBox.addView(progressBar);
         root.addView(playerBox);
         LinearLayout.LayoutParams pbBox = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -481,16 +453,6 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(scroll);
-    }
-
-    // 小长方形滑块：宽 6dp 高 20dp、圆角、浅色，像常见播放器的拖拽把手
-    private Drawable buildSeekThumb() {
-        GradientDrawable thumb = new GradientDrawable();
-        thumb.setShape(GradientDrawable.RECTANGLE);
-        thumb.setSize(dp(6), dp(20));
-        thumb.setCornerRadius(dp(3));
-        thumb.setColor(0xFFECEFF4);
-        return thumb;
     }
 
     private Button darkButton(String text, boolean primary, int w, int h) {
