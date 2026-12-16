@@ -12,11 +12,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -287,8 +285,8 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         progressBar = new SeekBar(this);
         progressBar.setMax(1000);
         progressBar.setProgress(0);
-        // 自定义外观：纤细的灰色轨道 + 绿色进度，和一个小长方形滑块（参考常见播放器）
-        progressBar.setProgressDrawable(buildSeekTrack());
+        // 轨道用 XML layer-list（标准写法，保证灰色底轨+绿色进度一定能画出）
+        progressBar.setProgressDrawable(getDrawable(R.drawable.seek_track));
         progressBar.setThumb(buildSeekThumb());
         progressBar.setThumbOffset(dp(4));   // 滑块两端不越界
         progressBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -463,35 +461,6 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(scroll);
-    }
-
-    // 进度条外观：轨道纤细（居中 6dp），上下留出透明区把触摸高度撑到 26dp 便于手指拖动
-    private Drawable buildSeekTrack() {
-        int trackH = dp(6);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setColor(0xFF3A3A3A);
-        bg.setCornerRadius(trackH / 2f);
-
-        GradientDrawable prog = new GradientDrawable();
-        prog.setShape(GradientDrawable.RECTANGLE);
-        prog.setColor(0xFF66BB6A);
-        prog.setCornerRadius(trackH / 2f);
-
-        ClipDrawable progressClip = new ClipDrawable(prog, Gravity.START, ClipDrawable.HORIZONTAL);
-        ClipDrawable secondaryClip = new ClipDrawable(
-                new ColorDrawable(0x00000000), Gravity.START, ClipDrawable.HORIZONTAL);
-
-        LayerDrawable ld = new LayerDrawable(new Drawable[]{bg, secondaryClip, progressClip});
-        ld.setId(0, android.R.id.background);
-        ld.setId(1, android.R.id.secondaryProgress);
-        ld.setId(2, android.R.id.progress);
-        // 控件高 26dp，轨道只占中间 6dp：上下各缩进 10dp，保证触摸区大但视觉纤细
-        int vInset = dp(10);
-        ld.setLayerInset(0, 0, vInset, 0, vInset);
-        ld.setLayerInset(1, 0, vInset, 0, vInset);
-        ld.setLayerInset(2, 0, vInset, 0, vInset);
-        return ld;
     }
 
     // 小长方形滑块：宽 6dp 高 20dp、圆角、浅色，像常见播放器的拖拽把手
