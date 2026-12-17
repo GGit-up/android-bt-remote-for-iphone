@@ -83,6 +83,7 @@ public class AmsController {
     // iOS Skip 步长由媒体源决定（Apple Music 约 15 秒），停止阈值须≈半步长，
     // 否则误差落在"半步长~步长"之间会跳过头又跳回来，来回震荡停不下来。
     private static final double SEEK_TOLERANCE = 8.0;
+    private static final double SKIP_STEP_SEC = 15.0; // iOS 单次 Skip 的典型步长（Apple Music）
     private double seekPrevAbsDiff = -1; // 上一步误差绝对值，用于检测震荡
     private long seekLastElapsedAt = 0;  // 最近一次读回 elapsed 的时间
     private boolean seekStepPending = false; // 已排定下一步，避免重复 post
@@ -118,6 +119,23 @@ public class AmsController {
         double diff = targetSec - currentElapsed;
         if (Math.abs(diff) < SEEK_TOLERANCE) {   // 已经很接近，无需动
             finishSeek("已在该位置附近");
+            return;
+        }
+        // 拖到起点附近（目标 < 一个跳过步长）：iOS 对"上一首"命令的标准行为是
+        // 播放中先回到本曲开头。直接发一次，避免用 SkipBackward 一步步退或在开头震荡。
+        if (targetSec < SKIP_STEP_SEC && diff < 0) {
+            seekNotify("正在从头开始…");
+            main.removeCallbacks(seekWatchdog);
+            main.postDelayed(seekWatchdog, 1600);
+            try {
+                if (writeRemoteCommand(4)) {    // 4 = PreviousTrack
+                    finishSeek("已从头开始");
+                } else {
+                    finishSeek("跳转命令发送失败");
+                }
+            } catch (Exception e) {
+                finishSeek("跳转失败：" + e.getMessage());
+            }
             return;
         }
         seekNotify("正在跳转…");

@@ -83,6 +83,7 @@ public class MainActivity extends Activity implements HidController.Listener, Am
 
     // 播放进度：AMS PlaybackInfo = 状态,速率,已播放秒数；Duration = 总时长秒数
     private int playingState = 0;
+    private boolean lastNotifiedPlaying = false; // 上次同步到通知的播放状态，避免重复刷新
     private double playbackRate = 1.0;
     private double elapsedBase = 0;
     private long elapsedRecvAt = 0;
@@ -542,6 +543,15 @@ public class MainActivity extends Activity implements HidController.Listener, Am
                 // 0=暂停 1=播放 2=快退 3=快进
                 playStateIcon.setText(state == 1 ? "▶" : (state == 0 ? "⏸" : "⏩"));
                 playStateIcon.setTextColor(state == 1 ? 0xFF66BB6A : 0xFFFFCA28);
+            }
+            // 播放状态同步到常驻通知：只在播放/暂停切换时刷新，避免每次进度更新都重建通知
+            boolean nowPlaying = (state == 1);
+            if (nowPlaying != lastNotifiedPlaying) {
+                lastNotifiedPlaying = nowPlaying;
+                Intent np = new Intent(RemoteService.ACTION_PLAYSTATE);
+                np.setPackage(getPackageName());
+                np.putExtra(RemoteService.EXTRA_PLAYING, nowPlaying);
+                sendBroadcast(np);
             }
             refreshProgress();
         });

@@ -12,20 +12,25 @@ import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.widget.RemoteViews;
 
 public class RemoteService extends Service {
 
     public static final String ACTION_SCREEN_ON = "com.example.btremote.SCREEN_ON";
     public static final String ACTION_TRACK = "com.example.btremote.TRACK";
+    public static final String ACTION_PLAYSTATE = "com.example.btremote.PLAYSTATE";
     public static final String EXTRA_TITLE = "title";
     public static final String EXTRA_ARTIST = "artist";
+    public static final String EXTRA_PLAYING = "playing";
     private static final int NOTIF_ID = 1001;
     private static final int NOTIF_ID_LEGACY = 1002; // 旧版全屏兜底通知，清掉残留
     private static final String CHANNEL_ID = "remote_channel_new";
 
-    // 最近一次歌名，静态保存，供通知刷新使用
+    // 最近一次歌名/播放状态，静态保存，供通知刷新使用
     private static String sTitle = "";
     private static String sArtist = "";
+    private static boolean sPlaying = false;   // true=播放中，false=暂停
+    private static boolean sHasPlayState = false; // 是否已收到过播放状态
 
     /** 由 MainActivity 收到 AMS 歌名时调用 */
     public static void updateTrack(Context ctx, String title, String artist) {
@@ -44,10 +49,17 @@ public class RemoteService extends Service {
     // 该动作会让 ColorOS 重新激活唤醒状态，导致按电源键息屏被立刻顶回；
     // 而且 Activity 在前台时靠 setShowWhenLocked(true) 就能在锁屏上显示，无需拉起。
 
-    // 歌名更新：只处理 ACTION_TRACK
+    // 歌名 + 播放状态更新
     private BroadcastReceiver trackReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            String act = intent.getAction();
+            if (ACTION_PLAYSTATE.equals(act)) {
+                sPlaying = intent.getBooleanExtra(EXTRA_PLAYING, false);
+                sHasPlayState = true;
+                refreshForeground();
+                return;
+            }
             String t = intent.getStringExtra(EXTRA_TITLE);
             String a = intent.getStringExtra(EXTRA_ARTIST);
             sTitle = t == null ? "" : t;
@@ -82,9 +94,10 @@ public class RemoteService extends Service {
             if (nm != null) nm.cancel(NOTIF_ID_LEGACY);
         } catch (Exception ignored) {}
 
-        // 只保留歌名广播
+        // 歌名 + 播放状态广播
         IntentFilter trackFilter = new IntentFilter();
         trackFilter.addAction(ACTION_TRACK);
+        trackFilter.addAction(ACTION_PLAYSTATE);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(trackReceiver, trackFilter, Context.RECEIVER_NOT_EXPORTED);
@@ -144,23 +157,44 @@ public class RemoteService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) f |= PendingIntent.FLAG_IMMUTABLE;
         b.setContentIntent(PendingIntent.getActivity(ctx, 0, open, f));
 
-        // 五个遥控按钮：上一首 / 播放暂停 / 下一首 / 音量- / 音量+
+        // 折叠态系统按钮：下拉通知栏即可看到并直接操作，无需手动展开。
+        // ColorOS 最多渲染 4 个（第 5 个音量+可能被吞），完整的 5 键在展开布局里。
         b.addAction(action(ctx, NotificationActionReceiver.KEY_PREV, "上一首",
                 android.R.drawable.ic_media_previous, 1));
-        b.addAction(action(ctx, NotificationActionReceiver.KEY_PLAY, "播放/暂停",
-                android.R.drawable.ic_media_pause, 2));
+        // 播放按钮图标直接反映状态：播放中显示⏸(点它暂停)，暂停显示▶(点它播放)
+        int playIcon = (!sHasPlayState || sPlaying)
+                ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play;
+        b.addAction(action(ctx, NotificationActionReceiver.KEY_PLAY,
+                (sHasPlayState && !sPlaying) ? "播放" : "暂停", playIcon, 2));
         b.addAction(action(ctx, NotificationActionReceiver.KEY_NEXT, "下一首",
                 android.R.drawable.ic_media_next, 3));
         b.addAction(action(ctx, NotificationActionReceiver.KEY_VOLDOWN, "音量−",
-                android.R.drawable.ic_media_previous, 4));
+                R.drawable.ic_volume_down, 4));
         b.addAction(action(ctx, NotificationActionReceiver.KEY_VOLUP, "音量+",
-                android.R.drawable.ic_media_next, 5));
+                R.drawable.ic_volume_up, 5));
 
-        // MediaStyle：下拉与锁屏都能稳定显示媒体控制按钮；折叠态显示 上一首/播放/下一首
+        // 展开布局：自定义 5 键（带按压态）+ 歌名/歌手，补齐系统按钮显示不全的部分。
+        try {
+            RemoteViews big = new RemoteViews(ctx.getPackageName(), R.layout.notification_remote);
+            // 自定义布局里的歌名/歌手（系统 addAction 那套在 ColorOS 上不显示歌名）
+            big.setTextViewText(R.id.notify_title, title);
+            big.setTextViewText(R.id.notify_artist, sArtist.isEmpty() ? "下拉可直接遥控" : sArtist);
+            // 展开态播放按钮文字同样反映当前状态（⏸=播放中，▶=暂停）
+            big.setTextViewText(R.id.notify_play,
+                    (!sHasPlayState || sPlaying) ? "⏸" : "▶");
+            big.setOnClickPendingIntent(R.id.notify_prev, actionPi(ctx, NotificationActionReceiver.KEY_PREV, 11));
+            big.setOnClickPendingIntent(R.id.notify_play, actionPi(ctx, NotificationActionReceiver.KEY_PLAY, 12));
+            big.setOnClickPendingIntent(R.id.notify_next, actionPi(ctx, NotificationActionReceiver.KEY_NEXT, 13));
+            big.setOnClickPendingIntent(R.id.notify_voldown, actionPi(ctx, NotificationActionReceiver.KEY_VOLDOWN, 14));
+            big.setOnClickPendingIntent(R.id.notify_volup, actionPi(ctx, NotificationActionReceiver.KEY_VOLUP, 15));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                b.setStyle(new Notification.DecoratedCustomViewStyle());
+            }
+            b.setCustomBigContentView(big);
+        } catch (Exception ignored) {
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            Notification.MediaStyle style = new Notification.MediaStyle();
-            style.setShowActionsInCompactView(0, 1, 2);
-            b.setStyle(style);
             b.setCategory(Notification.CATEGORY_SERVICE);
             b.setVisibility(Notification.VISIBILITY_PUBLIC);
         }
@@ -180,6 +214,15 @@ public class RemoteService extends Service {
             return new Notification.Action.Builder(icon, label, pi).build();
         }
         return new Notification.Action(icon, label, pi);
+    }
+
+    /** 自定义 RemoteViews 按钮的点击 PendingIntent */
+    private static PendingIntent actionPi(Context ctx, String key, int reqCode) {
+        Intent i = new Intent(ctx, NotificationActionReceiver.class);
+        i.putExtra(NotificationActionReceiver.EXTRA_KEY, key);
+        int f = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) f |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getBroadcast(ctx, reqCode, i, f);
     }
 
     private void createChannel() {

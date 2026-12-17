@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/notify_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <!-- 歌名 / 歌手：由 RemoteService 动态填入 -->
+    <TextView
+        android:id="@+id/notify_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:text="蓝牙遥控器"
+        android:textColor="#FFFFFFFF"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/notify_artist"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="10dp"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:text="下拉可直接遥控"
+        android:textColor="#FFB0B0B0"
+        android:textSize="12sp" />
+
+    <!-- 第一行：上一首 / 播放暂停 / 下一首 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:weightSum="3">
+
+        <TextView
+            android:id="@+id/notify_prev"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/notify_btn_bg"
+            android:clickable="true"
+            android:gravity="center"
+            android:text="◀◀"
+            android:textColor="#FFECEFF4"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/notify_play"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/notify_btn_bg"
+            android:clickable="true"
+            android:gravity="center"
+            android:text="⏯"
+            android:textColor="#FFECEFF4"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/notify_next"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:background="@drawable/notify_btn_bg"
+            android:clickable="true"
+            android:gravity="center"
+            android:text="▶▶"
+            android:textColor="#FFECEFF4"
+            android:textSize="20sp" />
+    </LinearLayout>
+
+    <!-- 第二行：音量减 / 音量加 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:weightSum="2"
+        android:layout_marginTop="6dp">
+
+        <TextView
+            android:id="@+id/notify_voldown"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/notify_btn_bg"
+            android:clickable="true"
+            android:gravity="center"
+            android:text="音量 −"
+            android:textColor="#FFECEFF4"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/notify_volup"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:background="@drawable/notify_btn_bg"
+            android:clickable="true"
+            android:gravity="center"
+            android:text="音量 +"
+            android:textColor="#FFECEFF4"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+</LinearLayout>

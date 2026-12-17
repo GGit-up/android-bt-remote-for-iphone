@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -23,12 +25,42 @@ public class SeekTrackView extends View {
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG);  // 目标位置红色竖线
     private final RectF rect = new RectF();
 
     private int max = 1000;
     private int progress = 0;
     private boolean dragging = false;
     private Listener listener;
+
+    // 拖动目标标记：拖动中/跳转中显示红竖线，进度到位后渐隐
+    private int markTarget = -1;      // 目标 progress；<0 表示不显示
+    private int markAlpha = 255;      // 竖线透明度，渐隐用
+    private boolean fading = false;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable fadeTick = new Runnable() {
+        @Override public void run() {
+            markAlpha -= 26;                 // 约 10 帧渐隐完（~400ms）
+            if (markAlpha <= 0) {
+                markAlpha = 0;
+                markTarget = -1;
+                fading = false;
+                invalidate();
+            } else {
+                invalidate();
+                ui.postDelayed(this, 40);
+            }
+        }
+    };
+    // 兜底：松手后若进度迟迟没到位（跳转失败/协议限制），最多 6 秒后强制渐隐标记
+    private final Runnable markTimeout = () -> {
+        if (markTarget >= 0 && !fading && !dragging) {
+            fading = true;
+            markAlpha = 255;
+            ui.removeCallbacks(fadeTick);
+            ui.postDelayed(fadeTick, 40);
+        }
+    };
 
     private float density = 1f;
     private float trackHalfH;   // 轨道半高
@@ -43,6 +75,8 @@ public class SeekTrackView extends View {
         bgPaint.setColor(0xFF5A5A5A);
         fgPaint.setColor(0xFF66BB6A);
         thumbPaint.setColor(0xFFECEFF4);
+        markPaint.setColor(0xFFFF5252);      // 红色目标标记
+        markPaint.setStrokeWidth(dp(2));
         setClickable(true);
     }
 
@@ -52,6 +86,14 @@ public class SeekTrackView extends View {
     public int getMax() { return max; }
     public void setProgress(int p) {
         progress = Math.max(0, Math.min(max, p));
+        // 真实进度滚动到目标标记附近 → 开始渐隐红竖线
+        if (markTarget >= 0 && !dragging && !fading && Math.abs(progress - markTarget) <= max * 0.02f) {
+            fading = true;
+            markAlpha = 255;
+            ui.removeCallbacks(markTimeout);
+            ui.removeCallbacks(fadeTick);
+            ui.postDelayed(fadeTick, 120);   // 到位后稍停一下再渐隐，让用户看清
+        }
         invalidate();
     }
     public int getProgress() { return progress; }
@@ -89,6 +131,13 @@ public class SeekTrackView extends View {
             canvas.drawRoundRect(rect, trackHalfH, trackHalfH, fgPaint);
         }
 
+        // 拖动/跳转目标：红色细竖线（画在滑块之上），随时间渐隐
+        if (markTarget >= 0 && markAlpha > 0) {
+            float mx = l + (r - l) * (markTarget / (float) max);
+            markPaint.setAlpha(markAlpha);
+            canvas.drawLine(mx, cy - thumbH / 2f, mx, cy + thumbH / 2f, markPaint);
+        }
+
         // 小长方形滑块：中心 = px
         rect.set(px - thumbW / 2f, cy - thumbH / 2f, px + thumbW / 2f, cy + thumbH / 2f);
         canvas.drawRoundRect(rect, dp(3), dp(3), thumbPaint);
@@ -100,8 +149,12 @@ public class SeekTrackView extends View {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 dragging = true;
+                fading = false;
+                ui.removeCallbacks(fadeTick);
                 getParent().requestDisallowInterceptTouchEvent(true);
                 progress = value;
+                markTarget = value;      // 拖动中红竖线跟随手指
+                markAlpha = 255;
                 invalidate();
                 if (listener != null) listener.onStartTrackingTouch();
                 if (listener != null) listener.onProgressChanged(progress, true);
@@ -109,6 +162,8 @@ public class SeekTrackView extends View {
             case MotionEvent.ACTION_MOVE:
                 if (dragging) {
                     progress = value;
+                    markTarget = value;
+                    markAlpha = 255;
                     invalidate();
                     if (listener != null) listener.onProgressChanged(progress, true);
                 }
@@ -118,6 +173,10 @@ public class SeekTrackView extends View {
                 if (dragging) {
                     dragging = false;
                     progress = value;
+                    markTarget = value;   // 松手后红竖线留在目标位置，等进度到位再渐隐
+                    markAlpha = 255;
+                    ui.removeCallbacks(markTimeout);
+                    ui.postDelayed(markTimeout, 6000);
                     invalidate();
                     if (listener != null) listener.onStopTrackingTouch(progress);
                 }

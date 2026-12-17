@@ -96,6 +96,7 @@
 | v1.3 | 12-16 | 尝试修复轨道消失（XML layer-list，在 SeekBar 上仍未奏效）；补充本更新日志 | [bt-remote-v1.3-trackfix.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.3/bt-remote-v1.3-trackfix.apk) |
 | v1.4 | 12-16 | 尝试双层结构（ProgressBar 画轨道 + 透明 SeekBar 交互），滑块与进度末端错位 | [bt-remote-v1.4-trackfix2.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.4/bt-remote-v1.4-trackfix2.apk) |
 | v1.5 | 12-16 | 新增自绘 SeekTrackView：轨道/进度/滑块同一坐标系，滑块中心==进度末端==手指落点，彻底对齐 | [bt-remote-v1.5-aligned.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.5/bt-remote-v1.5-aligned.apk) |
+| v1.6 | 12-17 | 拖动到歌曲起点附近直接发"从头开始"；红竖线标记拖动目标、进度到位后渐隐；通知栏补齐 5 键并加歌名/歌手、按压反馈、播放状态图标（⏸/▶）；仓库 APK 只保留最终版 | [bt-remote-v1.6.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.6/bt-remote-v1.6.apk) |
 
 > v1.0 之前的迭代版本（双通道版、封面版、进度状态版、纯通知验证版、紫色图标版等 APK）保留在工作区目录中作为开发记录，不对外分发。
 
