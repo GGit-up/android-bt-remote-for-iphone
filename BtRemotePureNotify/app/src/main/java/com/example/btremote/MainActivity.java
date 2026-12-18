@@ -249,18 +249,23 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         LinearLayout playerBox = new LinearLayout(this);
         playerBox.setOrientation(LinearLayout.VERTICAL);
         playerBox.setBackgroundColor(card);
-        playerBox.setPadding(dp(14), dp(12), dp(14), dp(12));
+        playerBox.setPadding(dp(14), dp(16), dp(14), dp(16));
         // 第一行：状态图标 + 已播放 / 总时长
         LinearLayout statusRow = new LinearLayout(this);
         statusRow.setOrientation(LinearLayout.HORIZONTAL);
         statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        // 播放/暂停图标兼作按钮：点它直接切播放/暂停，省掉独立按键
         playStateIcon = new TextView(this);
         playStateIcon.setText("⏸");
-        playStateIcon.setTextSize(18);
+        playStateIcon.setTextSize(28);
         playStateIcon.setTextColor(0xFF66BB6A);
-        playStateIcon.setPadding(0, 0, dp(10), 0);
-        statusRow.addView(playStateIcon, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        playStateIcon.setGravity(Gravity.CENTER);
+        playStateIcon.setBackgroundResource(R.drawable.play_icon_bg);
+        playStateIcon.setClickable(true);
+        playStateIcon.setOnClickListener(v -> tap(0x04, "播放/暂停"));
+        LinearLayout.LayoutParams pip = new LinearLayout.LayoutParams(dp(46), dp(46));
+        pip.rightMargin = dp(12);
+        statusRow.addView(playStateIcon, pip);
         elapsedText = new TextView(this);
         elapsedText.setText("00:00");
         elapsedText.setTextSize(13);
@@ -403,24 +408,15 @@ public class MainActivity extends Activity implements HidController.Listener, Am
         nl.bottomMargin = dp(10);
         next.setLayoutParams(nl);
 
-        LinearLayout row1 = new LinearLayout(this);
-        row1.setOrientation(LinearLayout.HORIZONTAL);
-        row1.setGravity(Gravity.CENTER);
-        Button prev = darkButton("◀◀  上一首", false, dp(140), dp(62));
+        // 上一首：单独一行，加宽到和音量按钮行同宽（290dp）、同高（50dp）并居中；
+        // 不加高，保持下一首（全宽 140dp 高）是最大的按钮
+        Button prev = darkButton("◀◀  上一首", false, dp(290), dp(50));
         prev.setOnClickListener(v -> tap(0x02, "上一首"));
-        Button play = darkButton("⏯  播放/暂停", false, dp(140), dp(62));
-        play.setOnClickListener(v -> tap(0x04, "播放/暂停"));
-        row1.addView(prev);
-        LinearLayout.LayoutParams g1 = new LinearLayout.LayoutParams(dp(140), dp(62));
-        g1.setMargins(0, 0, dp(10), 0);
-        prev.setLayoutParams(g1);
-        row1.addView(play, new LinearLayout.LayoutParams(dp(140), dp(62)));
-        root.addView(row1);
-        LinearLayout.LayoutParams r1l = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        r1l.gravity = Gravity.CENTER;
-        r1l.bottomMargin = dp(10);
-        row1.setLayoutParams(r1l);
+        root.addView(prev);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(290), dp(50));
+        pl.gravity = Gravity.CENTER;
+        pl.bottomMargin = dp(10);
+        prev.setLayoutParams(pl);
 
         LinearLayout row2 = new LinearLayout(this);
         row2.setOrientation(LinearLayout.HORIZONTAL);

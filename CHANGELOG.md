@@ -97,6 +97,7 @@
 | v1.4 | 12-16 | 尝试双层结构（ProgressBar 画轨道 + 透明 SeekBar 交互），滑块与进度末端错位 | [bt-remote-v1.4-trackfix2.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.4/bt-remote-v1.4-trackfix2.apk) |
 | v1.5 | 12-16 | 新增自绘 SeekTrackView：轨道/进度/滑块同一坐标系，滑块中心==进度末端==手指落点，彻底对齐 | [bt-remote-v1.5-aligned.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.5/bt-remote-v1.5-aligned.apk) |
 | v1.6 | 12-17 | 拖动到歌曲起点附近直接发"从头开始"；红竖线标记拖动目标、进度到位后渐隐；通知栏补齐 5 键并加歌名/歌手、按压反馈、播放状态图标（⏸/▶）；仓库 APK 只保留最终版 | [bt-remote-v1.6.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.6/bt-remote-v1.6.apk) |
+| v1.7 | 12-18 | 播放/暂停并入进度条状态图标：图标放大为 46dp 可点击按钮（按压变绿），点它直接切播放/暂停，删除独立播放键；进度条框上下 padding 加大；上一首改为与音量行同宽同高（290×50dp）并居中，下一首仍是最大按钮 | [bt-remote-v1.7.apk](https://github.com/GGit-up/android-bt-remote-for-iphone/releases/download/v1.7/bt-remote-v1.7.apk) |
 
 > v1.0 之前的迭代版本（双通道版、封面版、进度状态版、纯通知验证版、紫色图标版等 APK）保留在工作区目录中作为开发记录，不对外分发。
 
